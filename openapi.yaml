@@ -1,0 +1,1217 @@
+openapi: 3.0.3
+info:
+  title: 'api-bff: Capa de API'
+  version: 0.1.0
+  description: 'Unico punto de entrada del frontend. Verifica el token JWT y el rol, orquesta los casos
+    de uso que cruzan servicios (Saga con compensaciones, ADR-0010) y compone lecturas de varios servicios.
+    No tiene base de datos.
+
+
+    Estado de cada operacion (campo x-estado): implementado = ya existe en el codigo del repositorio;
+    esqueleto = existe una version basica (listar, ver por id, crear) que debe completarse con las reglas
+    de negocio; planificado = solo documentado, falta construirlo.'
+servers:
+- url: http://localhost:3000
+  description: Directo, en desarrollo
+- url: http://localhost:9080/api-bff
+  description: Por Traefik, en desarrollo
+tags:
+- name: Salud
+  description: Convenciones /ping y /health
+- name: Sesion
+  description: Inicio de sesion
+- name: Usuarios
+  description: Usuarios
+- name: Incidencias
+  description: Incidencias
+- name: Proveedores
+  description: Proveedores
+- name: Ordenes de servicio
+  description: Ordenes de servicio
+- name: Finanzas
+  description: Gastos y presupuesto
+- name: Avisos
+  description: Avisos
+- name: Dashboard
+  description: Lecturas compuestas
+paths:
+  /api/ping:
+    get:
+      summary: Comprobacion rapida
+      tags:
+      - Salud
+      description: Sin autenticacion.
+      operationId: ping
+      responses:
+        '200':
+          description: El api-bff responde
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ping'
+      x-operacion: Convencion /ping
+      x-estado: implementado
+      security: []
+  /api/health:
+    get:
+      summary: Salud de todos los microservicios
+      tags:
+      - Salud
+      description: Sin autenticacion.
+      operationId: health
+      responses:
+        '200':
+          description: Todos los servicios responden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaludGlobal'
+        '503':
+          description: Algun servicio no responde
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaludGlobal'
+      x-operacion: Convencion /health
+      x-estado: implementado
+      security: []
+  /api/resumen:
+    get:
+      summary: Resumen compuesto de tres servicios
+      tags:
+      - Dashboard
+      operationId: resumen
+      responses:
+        '200':
+          description: Totales de incidencias, gasto y avisos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_incidencias: &id001
+                    type: integer
+                  incidencias_pendientes: *id001
+                  gasto_total: &id008
+                    type: number
+                  avisos_publicados: *id001
+      x-operacion: Composicion de lecturas
+      x-estado: implementado
+  /api/auth/login:
+    post:
+      summary: Iniciar sesion
+      tags:
+      - Sesion
+      description: 'Reenvia a ms-usuarios. Cerrar sesion (A-02) no tiene endpoint: el token no tiene estado
+        y el cliente lo descarta.'
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                correo:
+                  type: string
+                  format: email
+                contrasena:
+                  type: string
+                  format: password
+              required:
+              - correo
+              - contrasena
+      responses:
+        '200':
+          description: Sesion iniciada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: &id002
+                    type: string
+                  usuario:
+                    type: object
+                    properties:
+                      usuario_id: *id002
+                      nombre: *id002
+                      rol: *id002
+        '401':
+          description: Credenciales incorrectas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-01 (RF-26)
+      x-estado: planificado
+      security: []
+  /api/usuarios:
+    get:
+      summary: Listar usuarios
+      tags:
+      - Usuarios
+      description: 'Rol autorizado: Administrador.'
+      operationId: listarUsuarios
+      parameters:
+      - name: rol
+        in: query
+        required: false
+        schema: *id002
+      - name: activo
+        in: query
+        required: false
+        schema: &id010
+          type: boolean
+      - &id004
+        name: pagina
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - &id005
+        name: limite
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Usuarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Usuario'
+      x-operacion: Q-15
+      x-estado: planificado
+    post:
+      summary: Crear usuario
+      tags:
+      - Usuarios
+      description: 'Rol autorizado: Administrador.'
+      operationId: crearUsuario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: *id002
+                correo: *id002
+                contrasena_inicial: *id002
+                rol: *id002
+              required:
+              - nombre
+              - correo
+              - contrasena_inicial
+              - rol
+      responses:
+        '201':
+          description: Usuario creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '400': &id006
+          description: Datos invalidos o faltantes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409': &id009
+          description: Conflicto con el estado actual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-03
+      x-estado: planificado
+  /api/usuarios/{usuario_id}:
+    put:
+      summary: Editar usuario y asignar rol
+      tags:
+      - Usuarios
+      description: 'Rol autorizado: Administrador.'
+      operationId: editarUsuario
+      parameters:
+      - name: usuario_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: *id002
+                correo: *id002
+                rol: *id002
+      responses:
+        '200':
+          description: Usuario actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '404': &id003
+          description: No encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-04
+      x-estado: planificado
+  /api/usuarios/{usuario_id}/desactivar:
+    patch:
+      summary: Desactivar usuario
+      tags:
+      - Usuarios
+      description: 'Rol autorizado: Administrador.'
+      operationId: desactivarUsuario
+      parameters:
+      - name: usuario_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      responses:
+        '200':
+          description: Usuario desactivado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '404': *id003
+      x-operacion: A-05
+      x-estado: planificado
+  /api/incidencias:
+    get:
+      summary: Listar incidencias
+      tags:
+      - Incidencias
+      description: 'Rol autorizado: Administrador.'
+      operationId: listarIncidencias
+      parameters:
+      - name: estado
+        in: query
+        required: false
+        schema: *id002
+      - name: tipo
+        in: query
+        required: false
+        schema: *id002
+      - name: prioridad
+        in: query
+        required: false
+        schema: *id002
+      - name: ubicacion
+        in: query
+        required: false
+        schema: *id002
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Incidencias
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Incidencia'
+        '502':
+          description: ms-incidencias no responde
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: Q-03 (reenvio simple)
+      x-estado: esqueleto
+    post:
+      summary: Reportar incidencia
+      tags:
+      - Incidencias
+      description: 'Notifica al administrador sin bloquear la respuesta.
+
+
+        Rol autorizado: Residente.'
+      operationId: reportarIncidencia
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                titulo: *id002
+                descripcion: *id002
+                tipo: *id002
+                ubicacion: *id002
+                prioridad: *id002
+                fotos:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+              required:
+              - titulo
+              - descripcion
+              - ubicacion
+      responses:
+        '201':
+          description: Incidencia creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incidencia'
+        '400': *id006
+      x-operacion: A-06
+      x-estado: planificado
+  /api/incidencias/mias:
+    get:
+      summary: Consultar mis incidencias
+      tags:
+      - Incidencias
+      description: 'Rol autorizado: Residente.'
+      operationId: misIncidencias
+      parameters:
+      - name: estado
+        in: query
+        required: false
+        schema: *id002
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Incidencias del residente
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Incidencia'
+      x-operacion: Q-01
+      x-estado: planificado
+  /api/incidencias/asignadas:
+    get:
+      summary: Consultar incidencias asignadas a mi
+      tags:
+      - Incidencias
+      description: 'Rol autorizado: Tecnico.'
+      operationId: incidenciasAsignadas
+      parameters:
+      - name: estado
+        in: query
+        required: false
+        schema: *id002
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Incidencias del tecnico
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Incidencia'
+      x-operacion: Q-04
+      x-estado: planificado
+  /api/incidencias/historial:
+    get:
+      summary: Historial de reparaciones
+      tags:
+      - Incidencias
+      description: 'Compone ms-incidencias y ms-finanzas.
+
+
+        Rol autorizado: Administrador.'
+      operationId: historialReparaciones
+      parameters:
+      - name: fecha_desde
+        in: query
+        required: false
+        schema: &id007
+          type: string
+          format: date
+      - name: fecha_hasta
+        in: query
+        required: false
+        schema: *id007
+      - name: tipo
+        in: query
+        required: false
+        schema: *id002
+      - name: ubicacion
+        in: query
+        required: false
+        schema: *id002
+      - name: responsable_id
+        in: query
+        required: false
+        schema: *id002
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Reparaciones con su costo total
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Incidencia'
+      x-operacion: Q-05
+      x-estado: planificado
+  /api/incidencias/{incidencia_id}:
+    get:
+      summary: Detalle de una incidencia
+      tags:
+      - Incidencias
+      description: Compone ms-incidencias y ms-finanzas.
+      operationId: detalleIncidencia
+      parameters:
+      - name: incidencia_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      responses:
+        '200':
+          description: Incidencia con costo_total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incidencia'
+        '404': *id003
+      x-operacion: Q-02
+      x-estado: planificado
+    patch:
+      summary: Actualizar o cerrar incidencia
+      tags:
+      - Incidencias
+      description: 'Con estado Solucionado exige las dos fotos. Si incluye gasto, ejecuta la Saga de cierre:
+        cierra en ms-incidencias, registra el gasto en ms-finanzas y, si este falla, reabre la incidencia
+        (ADR-0010).
+
+
+        Rol autorizado: Tecnico.'
+      operationId: actualizarIncidencia
+      parameters:
+      - name: incidencia_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                estado:
+                  type: string
+                  enum:
+                  - En proceso
+                  - Solucionado
+                comentario: *id002
+                foto_antes:
+                  type: string
+                  format: binary
+                foto_despues:
+                  type: string
+                  format: binary
+                resumen_reparacion: *id002
+                gasto:
+                  type: object
+                  properties:
+                    concepto: *id002
+                    descripcion: *id002
+                    monto: *id008
+              required:
+              - estado
+      responses:
+        '200':
+          description: Resultado de la operacion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incidencia'
+        '403':
+          description: El rol no tiene permiso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409': *id009
+        '502':
+          description: Fallo un servicio y se compenso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-08, A-09 (DS-05)
+      x-estado: planificado
+  /api/incidencias/{incidencia_id}/asignacion:
+    put:
+      summary: Asignar tecnico
+      tags:
+      - Incidencias
+      description: 'Valida al tecnico en ms-usuarios. Si pide orden, ejecuta la Saga de asignacion: crea
+        la orden en ms-proveedores, actualiza la incidencia y, si esto falla, cancela la orden (ADR-0010).
+        El aviso al tecnico no se compensa.
+
+
+        Rol autorizado: Administrador.'
+      operationId: asignarTecnico
+      parameters:
+      - name: incidencia_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tecnico_id: *id002
+                crear_orden: *id010
+                proveedor_id: *id002
+                tareas:
+                  type: array
+                  items: *id002
+              required:
+              - tecnico_id
+      responses:
+        '200':
+          description: Asignacion confirmada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incidencia'
+        '409': *id009
+        '422':
+          description: El usuario no es un tecnico activo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-07 (DS-03)
+      x-estado: planificado
+  /api/proveedores:
+    get:
+      summary: Listar proveedores
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: listarProveedores
+      parameters:
+      - name: especialidad
+        in: query
+        required: false
+        schema: *id002
+      - name: activo
+        in: query
+        required: false
+        schema: *id010
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Proveedores
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Proveedor'
+      x-operacion: Q-06
+      x-estado: planificado
+    post:
+      summary: Registrar proveedor
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: registrarProveedor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: *id002
+                especialidad: *id002
+                telefono: *id002
+                correo: *id002
+              required:
+              - nombre
+              - especialidad
+      responses:
+        '201':
+          description: Proveedor creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proveedor'
+        '400': *id006
+      x-operacion: A-10
+      x-estado: planificado
+  /api/proveedores/{proveedor_id}:
+    get:
+      summary: Ficha de un proveedor
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: obtenerProveedor
+      parameters:
+      - name: proveedor_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      responses:
+        '200':
+          description: Proveedor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proveedor'
+        '404': *id003
+      x-operacion: Q-07
+      x-estado: planificado
+    put:
+      summary: Editar o desactivar proveedor
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: editarProveedor
+      parameters:
+      - name: proveedor_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: *id002
+                especialidad: *id002
+                telefono: *id002
+                correo: *id002
+                activo: *id010
+      responses:
+        '200':
+          description: Proveedor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proveedor'
+        '404': *id003
+      x-operacion: A-11
+      x-estado: planificado
+  /api/proveedores/{proveedor_id}/documentos:
+    post:
+      summary: Cargar documento de seguridad social
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: cargarDocumento
+      parameters:
+      - name: proveedor_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                tipo_documento:
+                  type: string
+                  enum:
+                  - ARL
+                  - EPS
+                archivo:
+                  type: string
+                  format: binary
+                fecha_vencimiento: *id007
+              required:
+              - tipo_documento
+              - archivo
+              - fecha_vencimiento
+      responses:
+        '201':
+          description: Documento cargado
+        '400': *id006
+      x-operacion: A-12
+      x-estado: planificado
+  /api/proveedores/{proveedor_id}/documentos/vigencia:
+    get:
+      summary: Vigencia de documentos
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: vigenciaDocumentos
+      parameters:
+      - name: proveedor_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      responses:
+        '200':
+          description: Documentos y aptitud
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apto_para_orden: *id010
+      x-operacion: Q-08
+      x-estado: planificado
+  /api/proveedores/{proveedor_id}/calificaciones:
+    post:
+      summary: Calificar proveedor
+      tags:
+      - Proveedores
+      description: 'Rol autorizado: Administrador.'
+      operationId: calificarProveedor
+      parameters:
+      - name: proveedor_id
+        in: path
+        required: true
+        schema: *id002
+        description: Identificador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                calidad_trabajo: *id001
+                cumplimiento_tiempos: *id001
+                respeto_presupuesto: *id001
+                comentario: *id002
+              required:
+              - calidad_trabajo
+              - cumplimiento_tiempos
+              - respeto_presupuesto
+      responses:
+        '201':
+          description: Calificacion registrada
+        '400': *id006
+      x-operacion: A-14
+      x-estado: planificado
+  /api/ordenes-servicio:
+    get:
+      summary: Consultar ordenes de servicio
+      tags:
+      - Ordenes de servicio
+      description: 'Rol autorizado: Administrador.'
+      operationId: listarOrdenes
+      parameters:
+      - name: proveedor_id
+        in: query
+        required: false
+        schema: *id002
+      - name: incidencia_id
+        in: query
+        required: false
+        schema: *id002
+      - name: fecha_desde
+        in: query
+        required: false
+        schema: *id007
+      - name: fecha_hasta
+        in: query
+        required: false
+        schema: *id007
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Ordenes
+      x-operacion: Q-09
+      x-estado: planificado
+    post:
+      summary: Generar orden de servicio
+      tags:
+      - Ordenes de servicio
+      description: 'Valida la incidencia, crea la orden en ms-proveedores y la asocia en ms-incidencias.
+        Si la asociacion falla, cancela la orden (ADR-0010).
+
+
+        Rol autorizado: Administrador.'
+      operationId: generarOrden
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                proveedor_id: *id002
+                incidencia_id: *id002
+                tareas:
+                  type: array
+                  items: *id002
+                fecha_programada: *id007
+              required:
+              - proveedor_id
+              - tareas
+      responses:
+        '201':
+          description: Orden creada
+        '404':
+          description: La incidencia no existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409': *id009
+        '422':
+          description: Documentos no vigentes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-13 (DS-07)
+      x-estado: planificado
+  /api/gastos:
+    get:
+      summary: Consultar gastos
+      tags:
+      - Finanzas
+      description: 'Rol autorizado: Administrador.'
+      operationId: listarGastos
+      parameters:
+      - name: incidencia_id
+        in: query
+        required: false
+        schema: *id002
+      - name: proveedor_id
+        in: query
+        required: false
+        schema: *id002
+      - name: concepto
+        in: query
+        required: false
+        schema: *id002
+      - name: fecha_desde
+        in: query
+        required: false
+        schema: *id007
+      - name: fecha_hasta
+        in: query
+        required: false
+        schema: *id007
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Gastos
+      x-operacion: Q-14
+      x-estado: planificado
+    post:
+      summary: Registrar gasto
+      tags:
+      - Finanzas
+      description: 'Rol autorizado: Administrador.'
+      operationId: registrarGasto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                incidencia_id: *id002
+                concepto:
+                  type: string
+                  enum:
+                  - repuestos
+                  - mano_de_obra
+                descripcion: *id002
+                monto: *id008
+                fecha: *id007
+                proveedor_id: *id002
+              required:
+              - incidencia_id
+              - concepto
+              - monto
+      responses:
+        '201':
+          description: Gasto registrado
+        '400': *id006
+        '404':
+          description: La incidencia no existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: ms-finanzas no disponible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-operacion: A-16 (DS-11)
+      x-estado: planificado
+  /api/presupuestos/{anio}:
+    put:
+      summary: Definir presupuesto anual
+      tags:
+      - Finanzas
+      description: 'Rol autorizado: Administrador.'
+      operationId: definirPresupuesto
+      parameters:
+      - name: anio
+        in: path
+        required: true
+        schema: *id001
+        description: Anio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                monto_total: *id008
+              required:
+              - monto_total
+      responses:
+        '200':
+          description: Presupuesto vigente
+        '400': *id006
+      x-operacion: A-17
+      x-estado: planificado
+  /api/presupuestos/{anio}/ejecucion:
+    get:
+      summary: Gastos contra presupuesto
+      tags:
+      - Finanzas
+      description: 'Rol autorizado: Administrador.'
+      operationId: ejecucionPresupuesto
+      parameters:
+      - name: anio
+        in: path
+        required: true
+        schema: *id001
+        description: Anio
+      responses:
+        '200':
+          description: Ejecucion
+      x-operacion: Q-13
+      x-estado: planificado
+  /api/avisos:
+    get:
+      summary: Consultar avisos
+      tags:
+      - Avisos
+      description: 'Rol autorizado: Todos.'
+      operationId: listarAvisos
+      parameters:
+      - name: vigencia
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - vigentes
+          - anteriores
+          - todos
+      - *id004
+      - *id005
+      responses:
+        '200':
+          description: Avisos
+      x-operacion: Q-10
+      x-estado: planificado
+    post:
+      summary: Publicar aviso
+      tags:
+      - Avisos
+      description: 'Rol autorizado: Administrador.'
+      operationId: publicarAviso
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                titulo: *id002
+                contenido: *id002
+                fecha_inicio: *id007
+                fecha_fin: *id007
+              required:
+              - titulo
+              - contenido
+      responses:
+        '201':
+          description: Aviso publicado
+        '400': *id006
+      x-operacion: A-15
+      x-estado: planificado
+  /api/dashboard:
+    get:
+      summary: Consultar dashboard
+      tags:
+      - Dashboard
+      description: 'Compone ms-incidencias y ms-finanzas en tiempo real (ADR-0009).
+
+
+        Rol autorizado: Administrador.'
+      operationId: dashboard
+      parameters:
+      - name: agrupar_por
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - tipo
+          - ubicacion
+          - estado
+      - name: anio
+        in: query
+        required: false
+        schema: *id001
+      - name: fecha_desde
+        in: query
+        required: false
+        schema: *id007
+      - name: fecha_hasta
+        in: query
+        required: false
+        schema: *id007
+      responses:
+        '200':
+          description: Estadisticas, zonas y ejecucion del presupuesto
+      x-operacion: Q-11, Q-12, Q-13 (DS-12)
+      x-estado: planificado
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: *id002
+        campos:
+          type: array
+          items: *id002
+      required:
+      - error
+    Ping:
+      type: object
+      properties:
+        servicio: *id002
+        estado:
+          type: string
+          enum:
+          - ok
+    Salud:
+      type: object
+      properties:
+        servicio: *id002
+        estado:
+          type: string
+          enum:
+          - ok
+          - error
+        baseDeDatos: *id002
+        fecha: &id011
+          type: string
+          format: date-time
+    Mensaje:
+      type: object
+      properties:
+        mensaje: *id002
+    Incidencia:
+      type: object
+      properties:
+        incidencia_id: *id002
+        titulo: *id002
+        descripcion: *id002
+        tipo: *id002
+        ubicacion: *id002
+        prioridad: *id002
+        estado:
+          type: string
+          enum:
+          - Pendiente
+          - En proceso
+          - Solucionado
+        fecha_reporte: *id011
+        tecnico_asignado:
+          type: object
+          properties:
+            usuario_id: *id002
+            nombre: *id002
+        costo_total: *id008
+    Usuario:
+      type: object
+      properties:
+        usuario_id: *id002
+        nombre: *id002
+        correo: *id002
+        rol: *id002
+        activo: *id010
+    Proveedor:
+      type: object
+      properties:
+        proveedor_id: *id002
+        nombre: *id002
+        especialidad: *id002
+        telefono: *id002
+        correo: *id002
+        activo: *id010
+        calificacion_promedio: *id008
+    SaludGlobal:
+      type: object
+      properties:
+        servicio: *id002
+        estado:
+          type: string
+          enum:
+          - ok
+          - degradado
+        servicios:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - ok
+            - error
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token que emite ms-usuarios al iniciar sesion (A-01). Contiene usuario_id y rol.
+security:
+- bearerAuth: []

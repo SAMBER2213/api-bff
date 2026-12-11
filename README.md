@@ -42,3 +42,24 @@ Cada servicio publica un `.env.example` y los archivos `.env` se excluyen con `.
 
 Este BFF puede levantarse en su propio repositorio. Primero inicia cada microservicio y su base de datos desde su respectivo repositorio; después, desde esta carpeta, ejecuta docker compose up -d --build. Publica http://localhost:5000 y enruta a los puertos locales 5001–5005. Comprueba el agregado en http://localhost:5000/api/health. En Windows con Docker Desktop, host.docker.internal permite que el contenedor BFF alcance los otros proyectos Compose.
 
+## Cómo ejecutarlo
+
+Solo, con Docker, desde esta carpeta (necesita los microservicios en los puertos 5001 a 5005 del equipo):
+
+```
+docker compose up -d --build
+```
+
+Queda en http://localhost:5000; verifica con `/api/ping`. Para levantar todo el sistema junto, usa el repositorio sombrilla (`GESTION-DE-INCIDENCIAS-Y-MANTENIMIENTO`) con `make start`.
+
+Pruebas de sintaxis:
+
+```
+npm install
+npm test
+```
+
+## Contrato OpenAPI
+
+Los endpoints de este servicio están definidos en [`openapi.yaml`](openapi.yaml). Cada operación indica en `x-estado` si ya está `implementado`, si es un `esqueleto` o si está `planificado`.
+
