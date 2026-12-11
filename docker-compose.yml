@@ -1,0 +1,14 @@
+name: api-bff
+services:
+  api-bff:
+    build: .
+    ports:
+      - "5000:3000"
+    environment:
+      PORT: 3000
+      URL_MS_USUARIOS: http://host.docker.internal:5001
+      URL_MS_INCIDENCIAS: http://host.docker.internal:5002
+      URL_MS_PROVEEDORES: http://host.docker.internal:5003
+      URL_MS_FINANZAS: http://host.docker.internal:5004
+      URL_MS_COMUNICACIONES: http://host.docker.internal:5005
+    restart: unless-stopped
