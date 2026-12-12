@@ -1,4 +1,6 @@
 const { ErrorServicio } = require('./clientes/http');
+const { ErrorServicio } = require('./clientes/http');
+const { ErrorServicio } = require('./clientes/http');
 
 // Express 4 no captura los errores de funciones async: esto los manda al manejador final.
 const asincrona = (manejador) => (req, res, next) => manejador(req, res, next).catch(next);
