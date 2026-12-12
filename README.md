@@ -10,6 +10,14 @@
 - Compone las lecturas que combinan datos de varios servicios (detalle de incidencia con costo, historial, dashboard).
 - No contiene lógica de negocio ni base de datos propia.
 
+## Sesión y permisos
+
+- Sin sesión solo responden `/api/ping`, `/api/health` y `POST /api/auth/login`.
+- El resto exige `Authorization: Bearer <token>`. `/api/usuarios` y `GET /api/incidencias` son solo para `Administrador`; `/api/resumen` es para cualquier usuario con sesión.
+- Un administrador no puede desactivar su cuenta ni cambiar su propio rol (409).
+- La identidad viaja a los servicios en las cabeceras `x-usuario-id`, `x-usuario-rol` y `x-usuario-nombre`, tomadas del token.
+- Un token sigue valiendo hasta vencer (8 horas) aunque se desactive al usuario.
+
 ## Casos de uso que orquesta
 
 - Notificaciones: tras confirmar una acción, `api-bff` pide el envío a `ms-comunicaciones` sin bloquear la respuesta (H-08).
@@ -26,6 +34,7 @@ Llama a los cinco microservicios. Ningún microservicio llama a otro.
 - `JWT_SECRET` (para verificar el token que emite `ms-usuarios`)
 - `URL_MS_USUARIOS`, `URL_MS_INCIDENCIAS`, `URL_MS_PROVEEDORES`, `URL_MS_FINANZAS`, `URL_MS_COMUNICACIONES`
 - `CLAVE_INTERNA` (si los servicios no se aíslan en una red privada)
+- `TIEMPO_ESPERA_MS` (espera máxima por llamada a un servicio, por defecto 5000)
 
 Cada servicio publica un `.env.example` y los archivos `.env` se excluyen con `.gitignore` (RNF-06).
 
@@ -33,7 +42,7 @@ Cada servicio publica un `.env.example` y los archivos `.env` se excluyen con `.
 
 - **Lenguaje y framework:** Node.js + Express.
 - **Responsabilidad que justifica el stack:** JWT y roles, orquestación y composición de lecturas.
-- **Librerías:** express, jsonwebtoken, dotenv.
+- **Librerías:** express, jsonwebtoken.
 - **Base lógica:** No tiene base de datos propia.
 - **Arranque en Docker/Render:** `node server.js`.
 
@@ -52,7 +61,7 @@ docker compose up -d --build
 
 Queda en http://localhost:5000; verifica con `/api/ping`. Para levantar todo el sistema junto, usa el repositorio sombrilla (`GESTION-DE-INCIDENCIAS-Y-MANTENIMIENTO`) con `make start`.
 
-Pruebas de sintaxis:
+Pruebas automáticas (no necesitan los microservicios):
 
 ```
 npm install

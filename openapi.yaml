@@ -144,7 +144,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       x-operacion: A-01 (RF-26)
-      x-estado: planificado
+      x-estado: implementado
       security: []
   /api/usuarios:
     get:
@@ -186,11 +186,20 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Usuario'
+                type: object
+                properties:
+                  datos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Usuario'
+                  total_resultados:
+                    type: integer
+                  pagina:
+                    type: integer
+                  limite:
+                    type: integer
       x-operacion: Q-15
-      x-estado: planificado
+      x-estado: implementado
     post:
       summary: Crear usuario
       tags:
@@ -233,7 +242,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       x-operacion: A-03
-      x-estado: planificado
+      x-estado: implementado
   /api/usuarios/{usuario_id}:
     put:
       summary: Editar usuario y asignar rol
@@ -271,7 +280,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       x-operacion: A-04
-      x-estado: planificado
+      x-estado: implementado
   /api/usuarios/{usuario_id}/desactivar:
     patch:
       summary: Desactivar usuario
@@ -294,7 +303,7 @@ paths:
                 $ref: '#/components/schemas/Usuario'
         '404': *id003
       x-operacion: A-05
-      x-estado: planificado
+      x-estado: implementado
   /api/incidencias:
     get:
       summary: Listar incidencias
