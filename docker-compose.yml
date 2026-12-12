@@ -6,6 +6,7 @@ services:
       - "5000:3000"
     environment:
       PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:-secreto-de-desarrollo-cambiar}
       URL_MS_USUARIOS: http://host.docker.internal:5001
       URL_MS_INCIDENCIAS: http://host.docker.internal:5002
       URL_MS_PROVEEDORES: http://host.docker.internal:5003
