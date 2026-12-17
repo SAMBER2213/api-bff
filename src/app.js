@@ -50,7 +50,7 @@ function crearApp({ servicios, jwtSecret, claveInterna = '', tiempoEsperaMs = 50
     res.json({
       total_incidencias: i ? i.length : null,
       incidencias_pendientes: i ? i.filter((x) => x.estado === 'Pendiente').length : null,
-      gasto_total: g ? g.reduce((suma, x) => suma + Number(x.monto || 0), 0) : null,
+      gasto_total: g ? Number(g.total_monto || 0) : null,
       avisos_publicados: a ? a.length : null,
     });
   }));
