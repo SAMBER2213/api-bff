@@ -10,6 +10,7 @@ const recibidas = [];
 let falso;
 let servidor;
 let base;
+let respuestaFinanzas = { codigo: 500, datos: { error: 'falla' } };
 
 // Servidor que hace de microservicio y anota lo que le llega.
 function servicioFalso(req, res) {
@@ -26,7 +27,9 @@ function servicioFalso(req, res) {
         ? responder(200, { token: 't', usuario: {} })
         : responder(401, { error: 'Correo o contraseña incorrectos' });
     }
-    if (req.url.startsWith('/gastos')) return responder(500, { error: 'falla' });
+    if (req.url.startsWith('/gastos')) {
+      return responder(respuestaFinanzas.codigo, respuestaFinanzas.datos);
+    }
     if (req.method === 'POST') return responder(409, { error: 'El correo ya está registrado' });
     responder(200, [], { 'x-total-count': '7' });
   });
@@ -118,6 +121,23 @@ test('el resumen responde aunque un servicio falle, y health avisa del caído', 
   const salud = await pedir('GET', '/api/health');
   assert.strictEqual(salud.codigo, 503);
   assert.strictEqual(salud.cuerpo.servicios.proveedores, 'error');
+});
+
+test('el resumen usa el total_monto de la respuesta de finanzas', async () => {
+  respuestaFinanzas = {
+    codigo: 200,
+    datos: {
+      gastos: [{ gasto_id: 'gasto-1', monto: 75 }],
+      total_monto: 75,
+    },
+  };
+  try {
+    const resumen = await pedir('GET', '/api/resumen', { rol: 'Administrador' });
+    assert.strictEqual(resumen.codigo, 200);
+    assert.strictEqual(resumen.cuerpo.gasto_total, 75);
+  } finally {
+    respuestaFinanzas = { codigo: 500, datos: { error: 'falla' } };
+  }
 });
 
 test('un servicio caído da 502', async () => {
