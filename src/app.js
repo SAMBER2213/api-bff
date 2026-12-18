@@ -6,13 +6,23 @@ const { crearCliente } = require('./clientes/http');
 const { asincrona, manejarErrores } = require('./errores');
 const rutasAuth = require('./rutas/auth');
 const rutasUsuarios = require('./rutas/usuarios');
+const rutasProveedores = require('./rutas/proveedores');
+const rutasOrdenesServicio = require('./rutas/ordenes-servicio');
+const rutasGastos = require('./rutas/gastos');
+const rutasPresupuestos = require('./rutas/presupuestos');
+const rutasAvisos = require('./rutas/avisos');
 
 function crearApp({ servicios, jwtSecret, claveInterna = '', tiempoEsperaMs = 5000, carpetaPublica }) {
   const app = express();
   const pedir = crearCliente({ servicios, claveInterna, tiempoEsperaMs });
   const sesion = autenticar(jwtSecret);
+  
   app.use(express.json());
-
+  app.use('/api/proveedores', sesion, requiereRol('Administrador'), rutasProveedores({ pedir }));
+  app.use('/api/ordenes-servicio', sesion, requiereRol('Administrador'), rutasOrdenesServicio({ pedir }));
+  app.use('/api/gastos', sesion, requiereRol('Administrador'), rutasGastos({ pedir }));
+  app.use('/api/presupuestos', sesion, requiereRol('Administrador'), rutasPresupuestos({ pedir }));
+  app.use('/api/avisos', sesion, rutasAvisos({ pedir }));
   // Públicas: ping, health y login. Todo lo demás de /api exige sesión.
   app.get('/api/ping', (req, res) => res.json({ servicio: 'api-bff', estado: 'ok' }));
 
